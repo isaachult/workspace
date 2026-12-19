@@ -104,6 +104,10 @@ Use the `new-project` skill (`/new-project <name>`). It creates `projects/<name>
 commit and a starter `CLAUDE.md`, and adds the project to `projects.toml`. Then it tells the owner
 to run `setup-github-project` to create the GitHub side.
 
+For a repo that already exists: clone it into `projects/<name>`, set `core.hooksPath`, add it to
+`projects.toml`, and ask the owner to run `setup-github-project <name> <token> --existing`, which
+configures the repo without creating or pushing anything.
+
 ## Where knowledge goes
 
 - Facts about code → the project's `CLAUDE.md` or docs (in that repo).

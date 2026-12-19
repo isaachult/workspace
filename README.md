@@ -119,6 +119,19 @@ yourself, in your own terminal:
 3. Add the new repo to your **everyday** token's repository list. GitHub only allows that in the web
    settings.
 
+### Bringing in a repo you already have
+
+1. Clone it into `projects/<name>`, turn on the credential scan
+   (`git -C projects/<name> config core.hooksPath <workspace>/.githooks`), and add it to `projects.toml`.
+   Claude can do this step.
+2. Configure the GitHub side with the same kind of short-lived token:
+   ```bash
+   <workspace>/.claude/bin/setup-github-project <name> <token> --existing
+   ```
+   This does the same configuration as for a new repo, without creating or pushing anything. It's
+   safe to re-run: an existing `protect-main` ruleset is left as it is.
+3. Add the repo to your everyday token's repository list.
+
 ---
 
 ## Optional
