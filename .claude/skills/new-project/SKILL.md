@@ -33,7 +33,13 @@ description: Scaffold a new project under projects/<name> with git, a starter CL
    ```
    <workspace root>/.claude/bin/setup-github-project <name> <short-lived-admin-token>
    ```
-   and then to add `<name>` to the everyday token's repository list.
+   The admin token must be a short-lived fine-grained token (expiry about one day) with
+   **All repositories** access and *Read and write* for **Administration**, **Contents**,
+   **Issues** and **Pull requests**. Give these permissions in the handoff: with Administration
+   alone, the script creates the repo and then fails at the labels step.
+   Then the owner adds `<name>` to the everyday token's repository list.
+   If the script fails partway, it prints how to finish; after that, check that the repo has
+   `main` and the `proposed` label before starting work.
 8. Once the remote exists, follow the normal workflow: issues with `proposed`, `claude/*` branches, PRs.
 
 ## Template
