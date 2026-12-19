@@ -1,7 +1,7 @@
 # 0002: GitHub workflow and Claude guardrails
 
 Date: 2026-12-19
-Status: proposed (issue #1)
+Status: accepted (issue #1, PR #2)
 
 ## Context
 The workspace and its projects are on GitHub, and Claude works through `gh` with the owner's

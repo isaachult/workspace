@@ -28,8 +28,7 @@ description: Scaffold a new project under projects/<name> with git, a starter CL
    remote = "git@github.com:<owner>/<name>.git"
    description = "<one-line purpose>"
    ```
-   This changes the workspace repo, so it goes through the usual issue → branch → PR flow,
-   together with a line in today's `notes/journal/YYYY-MM-DD.md`.
+   This changes the workspace repo, so it goes through the usual issue → branch → PR flow.
 7. Tell the owner to create the GitHub side by running this **in their own terminal** (never run it yourself):
    ```
    ~/workspace/.claude/bin/setup-github-project <name> <short-lived-admin-token>

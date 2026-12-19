@@ -10,7 +10,7 @@ One root directory for many projects, with Claude Code as a primary collaborator
 - Root = conventions + config + notes; `projects/<name>/` are independent git repos.
 - Layered CLAUDE.md: root holds workspace rules; each project's CLAUDE.md holds code facts and wins on conflict.
 - Autonomy by zone: `scratch/` free, `projects/` edit freely but ask before push/history rewrite, root config needs approval. Enforced in `.claude/settings.json` permissions.
-- Knowledge split: code facts in project repos, rationale in `notes/decisions/`, session continuity in `notes/journal/`, personal preferences in Claude auto-memory.
+- Knowledge split: code facts in project repos, rationale in `notes/decisions/`, session continuity in `notes/journal/` (dropped in 0003), personal preferences in Claude auto-memory.
 - SessionStart hook prints a workspace map to cut re-exploration.
 
 ## Consequences
