@@ -1,6 +1,0 @@
-# Projects in this workspace. Each lives in projects/<name>/ as its own git repo
-# (gitignored by the workspace). This file is how a fresh clone knows what to fetch.
-#
-# [projects.<name>]
-# remote = "git@github.com:<owner>/<name>.git"
-# description = "<one-line purpose>"

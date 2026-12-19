@@ -1,0 +1,7 @@
+# Format for projects.toml: the projects in this workspace and their remotes.
+# Copy to projects.toml (gitignored, local to each clone). Each project lives in
+# projects/<name>/ as its own git repo.
+#
+# [projects.<name>]
+# remote = "git@github.com:<owner>/<name>.git"
+# description = "<one-line purpose>"

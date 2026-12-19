@@ -25,45 +25,23 @@ with a fork. The steps below set them up.
 - Python **3.10 or newer** (the hooks use only the standard library)
 - [`gh`](https://cli.github.com/), the GitHub CLI
 - Claude Code
+- A way to push to GitHub (an SSH key or HTTPS credentials)
 
 ### 2. Fork and clone
 
-Fork the repo on GitHub, then clone your fork to **`~/workspace`**:
+Fork the repo and clone it wherever you like. Below, `<workspace>` means the root of your clone.
+
+### 3. Turn on the credential scan
+
+Git hooks aren't cloned with a repo, so each clone has to point git at them. From `<workspace>`:
 
 ```bash
-git clone git@github.com:<you>/workspace.git ~/workspace
-```
-
-The hooks find the workspace from their own location, so another path works too. But `CLAUDE.md` and
-the `/new-project` skill refer to `~/workspace`; edit those if you clone elsewhere.
-
-### 3. Git identity and SSH
-
-```bash
-git config --global user.name  "<your name>"
-git config --global user.email "<id>+<you>@users.noreply.github.com"   # GitHub → Settings → Emails
-```
-
-Pushing uses SSH. If you don't have a key on GitHub yet:
-
-```bash
-ssh-keygen -t ed25519 -C "<your email>"
-cat ~/.ssh/id_ed25519.pub    # paste into GitHub → Settings → SSH and GPG keys
-ssh -T git@github.com        # run in a normal terminal; answer "yes" to the host key prompt
-```
-
-### 4. Turn on the credential scan
-
-Git hooks aren't cloned with a repo, so each clone has to point git at them:
-
-```bash
-cd ~/workspace
 git config core.hooksPath "$PWD/.githooks"
 ```
 
 Use the absolute path. `/new-project` sets the same thing in every project it creates.
 
-### 5. Configure your fork on GitHub
+### 4. Configure your fork on GitHub
 
 GitHub doesn't copy these settings to a fork.
 
@@ -82,7 +60,7 @@ GitHub doesn't copy these settings to a fork.
     author, and GitHub doesn't let authors approve their own PRs.
   - Leave the bypass list empty.
 
-### 6. Everyday token for Claude
+### 5. Everyday token for Claude
 
 Create a **fine-grained personal access token**: GitHub → Settings → Developer settings →
 Personal access tokens → Fine-grained tokens.
@@ -103,12 +81,7 @@ yourself rather than pasting it into a chat with Claude:
 chmod 600 .claude/settings.local.json
 ```
 
-### 7. Clear the original's project list
-
-`projects.toml` lists the projects of whoever owns the fork. Delete the original owner's
-`[projects.*]` entries and keep the header comment.
-
-### 8. Check it works
+### 6. Check it works
 
 ```bash
 python3 .claude/hooks/test_guard.py      # guard rules: expect "failures: 0"
@@ -116,7 +89,7 @@ python3 .githooks/test_pre_push.py       # credential scan: expect "failures: 0"
 gh auth status                           # with GH_TOKEN set: logged in as you
 ```
 
-Then start Claude **from the workspace root** (`cd ~/workspace && claude`). The settings and guard
+Then start Claude **from `<workspace>`**. The settings and guard
 hooks load only when Claude is started there.
 
 ---
@@ -124,7 +97,8 @@ hooks load only when Claude is started there.
 ## Creating projects
 
 Ask Claude for `/new-project <name>`. It creates `projects/<name>/` with a first commit, a starter
-`CLAUDE.md` and the credential scan turned on, and adds the project to `projects.toml`.
+`CLAUDE.md` and the credential scan turned on, and adds the project to your local `projects.toml`
+(gitignored; created from `projects.toml.example` if missing).
 
 The GitHub side needs admin rights, and Claude never handles admin tokens. You run the setup script
 yourself, in your own terminal:
@@ -133,7 +107,7 @@ yourself, in your own terminal:
    access and *Read and write* for **Administration**, **Contents**, **Issues** and **Pull requests**.
 2. Run:
    ```bash
-   ~/workspace/.claude/bin/setup-github-project <name> <token>        # add --public for a public repo
+   <workspace>/.claude/bin/setup-github-project <name> <token>        # add --public for a public repo
    ```
    It does the following:
    - creates the repo
@@ -162,7 +136,7 @@ This user-level hook makes Claude warn you about it. Add it to `SessionStart` in
       {
         "matcher": "^(startup|resume|clear|compact)$",
         "hooks": [
-          { "type": "command", "command": "python3 ~/workspace/.claude/user-hooks/workspace-project-warning.py", "timeout": 5 }
+          { "type": "command", "command": "python3 <workspace>/.claude/user-hooks/workspace-project-warning.py", "timeout": 5 }
         ]
       }
     ]
@@ -170,7 +144,8 @@ This user-level hook makes Claude warn you about it. Add it to `SessionStart` in
 }
 ```
 
-If you already have `SessionStart` hooks, add this entry alongside them. Every project's `CLAUDE.md`
+Replace `<workspace>` with the absolute path of your clone. If you already have `SessionStart`
+hooks, add this entry alongside them. Every project's `CLAUDE.md`
 also carries a written reminder as a fallback.
 
 ### Delete branches automatically after merge

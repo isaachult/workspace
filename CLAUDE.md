@@ -2,14 +2,14 @@
 
 This directory is a multi-project workspace. The root holds shared conventions,
 Claude config and notes; real work lives in `projects/`. Always start Claude from
-this directory (`~/workspace`): settings and guardrail hooks only load from here.
+this directory (the workspace root): settings and guardrail hooks only load from here.
 
 ## Layout
 
 | Path | What it is | How Claude treats it |
 |---|---|---|
 | `projects/<name>/` | One project per folder, each its own git repo with its own `CLAUDE.md`. Gitignored here. | Normal work. The project's `CLAUDE.md` wins over this one on conflicts. |
-| `projects.toml` | Tracked list of projects and their remotes | Add an entry for every new project. |
+| `projects.toml` | Local list of projects and their remotes. Gitignored; `projects.toml.example` shows the format. | Add an entry for every new project (no PR needed). |
 | `worktrees/<project>/<branch>/` | Git worktrees for parallel work. Gitignored. | One per issue; remove after merge. |
 | `scratch/` | Throwaway experiments. Gitignored. | Act freely. Never the source of truth. |
 | `notes/decisions/` | Decision records (`NNNN-short-title.md`) | Write one when a choice is non-obvious or hard to reverse. Read before re-arguing a past choice. |
@@ -62,7 +62,7 @@ where we left off and don't file duplicates.
 - One issue = one branch = one worktree = one Claude session.
 - Project worktrees live at `worktrees/<project>/<issue#>-<topic>`:
   `git -C projects/<p> worktree add ../../worktrees/<p>/<issue#>-<topic> -b claude/<issue#>-<topic>`.
-- Start every session from `~/workspace` and `cd` into the worktree. A session started
+- Start every session from the workspace root and `cd` into the worktree. A session started
   inside a worktree or project doesn't load the workspace guardrails.
 - The workspace repo itself doesn't use worktrees (a nested copy would load two `CLAUDE.md`s); use branches.
 
@@ -82,7 +82,7 @@ where we left off and don't file duplicates.
 - `.githooks/pre-push` scans every commit being pushed for credentials: known token formats,
   private keys, credentials in URLs, high-entropy `password`/`api_key` assignments, and sensitive
   files (`.env`, `*.pem`, `id_rsa`, ...). If it finds any, the push is refused.
-- Enabled per repo: `git config core.hooksPath ~/workspace/.githooks` (absolute path).
+- Enabled per repo: `git config core.hooksPath <workspace root>/.githooks` (absolute path).
   The workspace repo and every project created by `/new-project` have it.
 - False positive: add `secret-scan:allow` to that line. A real secret: remove it from history
   and tell the owner so it can be rotated. Never work around the scan; the guard blocks

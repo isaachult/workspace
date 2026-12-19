@@ -48,7 +48,9 @@ gitleaks was considered; a stdlib script avoids a dependency and is enough for n
    `allow`, so there is deliberately no blanket `git push*` ask rule.
 
 **Projects.** Each project is its own repo under `projects/`, gitignored by the workspace and
-listed in the tracked `projects.toml`. No submodules.
+listed in `projects.toml`. No submodules. (Since PR #7, `projects.toml` is gitignored and local
+to each clone, with `projects.toml.example` tracked as the format. The workspace is meant to be
+forked, so a tracked list would carry the original owner's projects into every fork.)
 
 **Parallel work.** Worktrees at `worktrees/<project>/<issue#>-<topic>`: one issue, one branch,
 one worktree, one session. Sessions start from the workspace root so guardrails load. The
