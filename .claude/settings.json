@@ -41,6 +41,7 @@
       "Bash(gh label list*)",
       "Bash(gh repo view*)",
       "Bash(python3 .claude/hooks/test_guard.py)",
+      "Bash(python3 .githooks/test_pre_push.py)",
       "Edit(scratch/**)",
       "Write(scratch/**)",
       "Edit(notes/journal/**)",

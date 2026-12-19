@@ -23,6 +23,19 @@ status, not who raised it.
 
 **Commits.** No `Co-Authored-By` trailers or other Claude attribution (`includeCoAuthoredBy: false`).
 
+**Writing on GitHub.** Everything Claude writes on GitHub ends with `— Written by Claude Code`,
+because it all shows the owner as author. No "at the owner's request" notes. The guard checks
+`gh issue|pr create/comment/edit/close/review` bodies; raw `gh api` writes are not checked.
+
+**Credential scan.** `.githooks/pre-push`, enabled with `core.hooksPath` (absolute path to the
+workspace `.githooks`) in the workspace repo and every project. It scans every pushed commit,
+not only the net diff, so a secret added and later removed is still caught. It looks for known
+token formats, private keys, credentials in URLs, high-entropy secret assignments and sensitive
+filenames. The `secret-scan:allow` marker handles false positives on a line. It is a git hook
+rather than a Claude hook so it covers the owner's pushes and the setup script's first push
+too. The guard blocks `--no-verify` and `core.hooksPath` changes. Tests: `test_pre_push.py`.
+gitleaks was considered; a stdlib script avoids a dependency and is enough for now.
+
 **Enforcement, strongest first.**
 1. GitHub ruleset on `main`: PR required (0 approvals, since an author can't approve their own
    PR and Claude's PRs show the owner as author), no force push, no deletion.

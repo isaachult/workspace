@@ -8,7 +8,8 @@ description: Scaffold a new project under projects/<name> with git, a starter CL
 1. Take the project name from the arguments (lowercase, kebab-case). If none was given, ask.
    Ask for a one-line purpose and the language/stack if they weren't given.
 2. Refuse if `projects/<name>/` already exists or `projects.toml` already lists it.
-3. Create the repo: `git init -b main projects/<name>`.
+3. Create the repo and enable the credential scan:
+   `git init -b main projects/<name> && git -C projects/<name> config core.hooksPath <absolute path to ~/workspace>/.githooks`.
 4. Write `projects/<name>/CLAUDE.md` from the template below, filling in what the user told you.
    Leave unknown sections as `TBD` rather than inventing. Add a `.gitignore` for the stack.
 5. Make the first commit on `main` (the guard allows a repo's first commit):

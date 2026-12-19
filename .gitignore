@@ -6,3 +6,5 @@ scratch/
 .claude/settings.local.json
 # Parallel-work worktrees
 worktrees/
+# Python bytecode
+__pycache__/

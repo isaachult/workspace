@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Git pre-push hook: refuse to push commits that contain credentials.
+
+Scans every commit being pushed (not only the net diff), so a secret that was
+added and later removed is still caught; it would remain in history.
+
+Enable in a repo:  git config core.hooksPath <workspace>/.githooks
+False positive on a specific line: add the marker  secret-scan:allow  to it.
+"""
+import math
+import re
+import subprocess
+import sys
+from pathlib import PurePosixPath
+
+ALLOW_MARKER = "secret-scan:allow"
+
+# (name, regex). Written so the source text of each regex doesn't match itself.
+CONTENT_PATTERNS = [
+    ("GitHub token", r"\b(?:github_pat_|gh[pousr]_)[A-Za-z0-9_]{30,}"),
+    ("Anthropic API key", r"\bsk-ant-[A-Za-z0-9_-]{20,}"),
+    ("OpenAI API key", r"\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{32,}"),
+    ("AWS access key id", r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
+    ("AWS secret access key", r"(?i)aws_secret_access_key\s*[=:]\s*[\"']?[A-Za-z0-9/+=]{40}\b"),
+    ("Google API key", r"\bAIza[0-9A-Za-z_-]{35}\b"),
+    ("Slack token", r"\bxox[abposr]-[A-Za-z0-9-]{10,}"),
+    ("Slack webhook", r"hooks\.slack\.com/services/T[A-Z0-9]+/B[A-Z0-9]+/[A-Za-z0-9]+"),
+    ("Stripe live key", r"\b[rs]k_live_[A-Za-z0-9]{20,}"),
+    ("npm token", r"\bnpm_[A-Za-z0-9]{36}\b"),
+    ("Hugging Face token", r"\bhf_[A-Za-z]{34}\b"),
+    ("Private key block", r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----"),
+    ("Credentials in URL", r"\b[a-z][a-z0-9+.-]*://[^\s/:@'\"<>{}]+:([^\s/@'\"<>{}]{6,})@[\w.-]+"),
+]
+GENERIC_ASSIGN = re.compile(
+    r"(?i)\b(password|passwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret)"
+    r"\b[\"']?\s*[:=]\s*[\"']([^\"'\s]{16,})[\"']"
+)
+PLACEHOLDER = re.compile(r"(?i)^(x+|\*+|\.+|changeme|example|placeholder|your[_-].*|<.*>|\$\{.*\}|\{\{.*\}\})$")
+COMPILED = [(n, re.compile(p)) for n, p in CONTENT_PATTERNS]
+
+SENSITIVE_NAMES = {
+    "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", ".netrc", "_netrc", ".pgpass",
+    "credentials.json", "service-account.json", ".htpasswd", "settings.local.json",
+}
+SENSITIVE_SUFFIXES = (".pem", ".key", ".p12", ".pfx", ".keystore", ".jks", ".ppk")
+ENV_OK = {".env.example", ".env.sample", ".env.template", ".env.dist"}
+
+
+def entropy(s: str) -> float:
+    return -sum(s.count(c) / len(s) * math.log2(s.count(c) / len(s)) for c in set(s))
+
+
+def sensitive_file(path: str) -> bool:
+    name = PurePosixPath(path).name
+    if name in ENV_OK:
+        return False
+    return (
+        name == ".env" or name.startswith(".env.")
+        or name in SENSITIVE_NAMES
+        or name.endswith(SENSITIVE_SUFFIXES)
+    )
+
+
+def redact(s: str) -> str:
+    return s[:6] + "…" if len(s) > 8 else "…"
+
+
+def scan_line(line: str) -> list[tuple[str, str]]:
+    if ALLOW_MARKER in line:
+        return []
+    hits = []
+    for name, rx in COMPILED:
+        for m in rx.finditer(line):
+            secret = m.group(1) if m.groups() else m.group(0)
+            if name == "Credentials in URL" and PLACEHOLDER.match(secret):
+                continue
+            hits.append((name, redact(m.group(0))))
+    if not hits:
+        for m in GENERIC_ASSIGN.finditer(line):
+            val = m.group(2)
+            if PLACEHOLDER.match(val) or entropy(val) < 3.5:
+                continue
+            if not (re.search(r"\d", val) and re.search(r"[A-Za-z]", val)):
+                continue
+            hits.append((f"Possible {m.group(1).lower()}", redact(val)))
+    return hits
+
+
+def git(*args: str) -> str:
+    return subprocess.run(["git", *args], capture_output=True, text=True, errors="replace", check=True).stdout
+
+
+def revs_for(local_sha: str, remote_sha: str, remote: str) -> list[str]:
+    if set(remote_sha) != {"0"}:
+        try:
+            git("cat-file", "-e", remote_sha + "^{commit}")
+            return [f"{remote_sha}..{local_sha}"]
+        except subprocess.CalledProcessError:
+            pass
+    return [local_sha, "--not", f"--remotes={remote}"]
+
+
+def scan(revs: list[str]) -> list[str]:
+    findings = []
+    out = git("log", "-p", "-m", "-U0", "--no-color", "--no-ext-diff", "--format=%x00commit %h", *revs)
+    commit = path = None
+    lineno = 0
+    for raw in out.splitlines():
+        if raw.startswith("\x00commit "):
+            commit = raw.split()[1]
+        elif raw.startswith("+++ "):
+            path = None if raw == "+++ /dev/null" else raw[6:] if raw.startswith("+++ b/") else raw[4:]
+            if path and sensitive_file(path):
+                findings.append(f"{commit} {path}: sensitive file type")
+        elif raw.startswith("@@"):
+            m = re.search(r"\+(\d+)", raw)
+            lineno = int(m.group(1)) if m else 0
+        elif raw.startswith("+") and path:
+            for name, snippet in scan_line(raw[1:]):
+                findings.append(f"{commit} {path}:{lineno}: {name} ({snippet})")
+            lineno += 1
+    return sorted(set(findings))
+
+
+def main() -> int:
+    remote = sys.argv[1] if len(sys.argv) > 1 else "origin"
+    findings = []
+    for line in sys.stdin:
+        parts = line.split()
+        if len(parts) != 4:
+            continue
+        _, local_sha, _, remote_sha = parts
+        if set(local_sha) == {"0"}:
+            continue  # branch deletion: nothing to scan
+        findings += scan(revs_for(local_sha, remote_sha, remote))
+    if findings:
+        print("pre-push: possible credentials in commits being pushed. Push refused.\n", file=sys.stderr)
+        for f in findings:
+            print("  " + f, file=sys.stderr)
+        print(
+            "\nRemove the secret from history (amend/rebase the commit), and rotate it if it was real."
+            f"\nFalse positive? Add '{ALLOW_MARKER}' to that line.",
+            file=sys.stderr,
+        )
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

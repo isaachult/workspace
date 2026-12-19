@@ -14,6 +14,7 @@ this directory (`~/workspace`): settings and guardrail hooks only load from here
 | `scratch/` | Throwaway experiments. Gitignored. | Act freely. Never the source of truth. |
 | `notes/decisions/` | Decision records (`NNNN-short-title.md`) | Write one when a choice is non-obvious or hard to reverse. Read before re-arguing a past choice. |
 | `notes/journal/` | Dated session logs (`YYYY-MM-DD.md`) | Short entry after substantial sessions: what changed, what's open. Goes in the PR it describes. |
+| `.githooks/` | Git hooks shared by the workspace and every project (`pre-push` credential scan) | Enabled with `core.hooksPath`; never bypass. |
 | `.claude/` | Shared settings, hooks, skills, owner scripts | Change only through an issue and PR. Personal overrides: `.claude/settings.local.json` (gitignored). |
 
 ## Workflow: issues → branches → PRs
@@ -28,8 +29,16 @@ All work is tracked by issues. The same flow applies to the workspace repo and t
    - `Closes #N` (or `Refs #N` for partial work) for each issue it handles;
    - a **Linked issues** list giving each issue's current status label, e.g. `#12 accepted`, `#15 proposed`;
    - what changed, why, how it was checked, and open questions.
+   - the signature (see below).
 5. **The owner reviews and squash-merges.** Claude never merges, approves or closes PRs.
 6. **After merge:** update `main`, delete the local branch, remove the worktree if there was one.
+
+### Writing on GitHub
+
+- End everything Claude writes on GitHub (issue bodies, PR descriptions, comments, reviews)
+  with the line `— Written by Claude Code`. The guard blocks `gh` commands that post text without it.
+- Don't add notes like "at the owner's request"; the signature is the attribution.
+- Commits carry no signature or trailer.
 
 ### Labels
 
@@ -64,6 +73,18 @@ All work is tracked by issues. The same flow applies to the workspace repo and t
   label, or change repo settings. `.claude/hooks/guard.py` enforces this, and the GitHub ruleset
   enforces it on the server.
 
+## Credential scan before every push
+
+- `.githooks/pre-push` scans every commit being pushed for credentials: known token formats,
+  private keys, credentials in URLs, high-entropy `password`/`api_key` assignments, and sensitive
+  files (`.env`, `*.pem`, `id_rsa`, ...). If it finds any, the push is refused.
+- Enabled per repo: `git config core.hooksPath ~/workspace/.githooks` (absolute path).
+  The workspace repo and every project created by `/new-project` have it.
+- False positive: add `secret-scan:allow` to that line. A real secret: remove it from history
+  and tell the owner so it can be rotated. Never work around the scan; the guard blocks
+  `--no-verify` and `core.hooksPath` changes.
+- Tests: `python3 .githooks/test_pre_push.py`.
+
 ## Tokens
 
 - **Everyday token:** a fine-grained PAT in `.claude/settings.local.json` as `GH_TOKEN`, scoped to
@@ -90,3 +111,4 @@ to run `setup-github-project` to create the GitHub side.
 
 - WSL2 (Linux). Available: `git`, `python3`, `gh`. Not installed: `jq`, `node`; use Python for JSON.
 - Guard tests: `python3 .claude/hooks/test_guard.py`. Run them after changing `guard.py`.
+- Scan tests: `python3 .githooks/test_pre_push.py`. Run them after changing `pre-push`.

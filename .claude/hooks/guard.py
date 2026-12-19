@@ -10,10 +10,12 @@ Blocks:
   - running the admin setup script (owner-only)
   - git commit on main/master (except a repo's first commit)
   - git push to main/master, force pushes, --all/--mirror, deleting main
+  - skipping the pre-push credential scan (--no-verify, core.hooksPath changes)
   - gh pr merge, gh pr review --approve, gh repo delete, gh api DELETE/merge
   - adding/removing/editing the `accepted` label
   - gh issue create without the `proposed` label
   - gh pr create without an issue reference (Closes/Fixes/Resolves/Refs #N)
+  - issue/PR text and comments without the "Written by Claude Code" signature
 """
 import json
 import os
@@ -23,12 +25,16 @@ import subprocess
 import sys
 
 PROTECTED = {"main", "master"}
+WORKSPACE = os.path.realpath(os.environ.get("CLAUDE_PROJECT_DIR") or os.path.join(os.path.dirname(__file__), "..", ".."))
+HOOKS_DIR = os.path.join(WORKSPACE, ".githooks")
 TOKEN_RE = re.compile(r"\b(github_pat_|gh[pousr]_)[A-Za-z0-9_]{16,}")
 ISSUE_REF_RE = re.compile(
     r"\b(close[sd]?|fix(e[sd])?|resolve[sd]?|refs?)\s*:?\s+"
     r"(([\w.-]+/[\w.-]+)?#\d+|https://github\.com/\S+/issues/\d+)",
     re.IGNORECASE,
 )
+SIGNATURE = "— Written by Claude Code"
+SIGNATURE_RE = re.compile(r"written by claude code", re.IGNORECASE)
 HEREDOC_RE = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n(.*?)\n\s*\2\s*(?=\n|$)", re.S)
 SEPARATORS = {";", "&&", "||", "|", "&", "|&", "(", ")"}
 
@@ -101,7 +107,11 @@ def check_git(args: list[str], cwd: str) -> None:
         if args[i] == "-C" and i + 1 < len(args):
             cwd = os.path.join(cwd, os.path.expanduser(args[i + 1]))
             i += 2
-        elif args[i] in {"-c", "--git-dir", "--work-tree", "--namespace"} and i + 1 < len(args):
+        elif args[i] == "-c" and i + 1 < len(args):
+            if args[i + 1].lower().startswith("core.hookspath"):
+                block("overriding core.hooksPath would skip the pre-push credential scan.")
+            i += 2
+        elif args[i] in {"--git-dir", "--work-tree", "--namespace"} and i + 1 < len(args):
             i += 2
         else:
             i += 1
@@ -114,7 +124,18 @@ def check_git(args: list[str], cwd: str) -> None:
         if branch in PROTECTED and has_commits:
             block(f"committing on '{branch}'. Create a claude/<issue#>-<topic> branch first.")
 
+    elif sub == "config":
+        keys = [a for a in rest if not a.startswith("-")]
+        if keys and keys[0].lower() == "core.hookspath":
+            value = keys[1] if len(keys) > 1 else None
+            if value is None and "--unset" not in rest and "--unset-all" not in rest:
+                return  # reading the value is fine
+            if value is None or os.path.realpath(os.path.join(cwd, os.path.expanduser(value))) != HOOKS_DIR:
+                block(f"core.hooksPath may only be set to {HOOKS_DIR} (the credential scan).")
+
     elif sub == "push":
+        if "--no-verify" in rest:
+            block("--no-verify would skip the pre-push credential scan.")
         if any(a in {"-f", "--force", "--mirror", "--all"} or a.startswith("--force") for a in rest):
             block("force/all/mirror pushes are not allowed.")
         if any(a in {"-d", "--delete"} for a in rest):
@@ -134,6 +155,20 @@ def check_git(args: list[str], cwd: str) -> None:
             branch, _ = current_branch(cwd)
             if branch in PROTECTED:
                 block(f"pushing while on '{branch}'. Push a claude/* branch and open a PR.")
+
+
+def get_body(rest: list[str], full_text: str) -> str | None:
+    """Text of --body/-b, --comment/-c, or --body-file/-F (None if no body given)."""
+    parts = opt_values(rest, "--body", "-b", "--comment", "-c")
+    for f in opt_values(rest, "--body-file", "-F"):
+        if f == "-":
+            parts.append(full_text)  # body comes from a heredoc/pipe in the command
+        else:
+            try:
+                parts.append(open(os.path.expanduser(f)).read())
+            except OSError:
+                parts.append("")
+    return " ".join(parts) if parts else None
 
 
 def check_gh(args: list[str], full_text: str) -> None:
@@ -163,17 +198,18 @@ def check_gh(args: list[str], full_text: str) -> None:
         if grp == "issue" and sub == "create" and "proposed" not in added:
             block("issues Claude creates must carry the 'proposed' label (--label proposed).")
 
+    body = get_body(rest, full_text)
+    writes_text = (
+        (grp in {"issue", "pr"} and sub in {"create", "comment"})
+        or (grp in {"issue", "pr"} and sub == "edit" and body is not None)
+        or (grp in {"issue", "pr"} and sub == "close" and body is not None)
+        or (grp == "pr" and sub == "review" and body is not None)
+    )
+    if writes_text and not SIGNATURE_RE.search(body or ""):
+        block(f"text Claude writes on GitHub must end with the signature '{SIGNATURE}'.")
+
     if grp == "pr" and sub == "create":
-        body = " ".join(opt_values(rest, "--body", "-b"))
-        for f in opt_values(rest, "--body-file", "-F"):
-            if f == "-":
-                body += " " + full_text  # body comes from a heredoc/pipe in the command
-            else:
-                try:
-                    body += " " + open(os.path.expanduser(f)).read()
-                except OSError:
-                    pass
-        if not ISSUE_REF_RE.search(body):
+        if not ISSUE_REF_RE.search(body or ""):
             block("every PR must reference an issue (e.g. 'Closes #12' or 'Refs #12') in its body.")
 
     if grp == "api":
