@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Owner-only: create and configure the GitHub repo for a workspace project.
+#
+#   setup-github-project <name> <admin-token> [--public]
+#
+# The admin token should be a short-lived fine-grained PAT with access to
+# "All repositories" and: Administration, Contents, Issues, Pull requests = write.
+# The token is revoked when this script exits, whether it succeeds or fails.
+# Claude never runs this script (enforced by .claude/hooks/guard.py).
+set -euo pipefail
+
+WORKSPACE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+NAME="${1:-}"; TOKEN="${2:-}"; VIS="--private"
+[[ "${3:-}" == "--public" ]] && VIS="--public"
+
+if [[ -z "$NAME" || -z "$TOKEN" ]]; then
+  echo "usage: $(basename "$0") <name> <admin-token> [--public]" >&2; exit 64
+fi
+[[ "$NAME" =~ ^[a-z0-9][a-z0-9._-]*$ ]] || { echo "bad project name: $NAME" >&2; exit 64; }
+[[ "$TOKEN" == github_pat_* ]] || { echo "expected a fine-grained token (github_pat_...)" >&2; exit 64; }
+
+revoke() {
+  local status=$?
+  echo
+  echo "== Revoking admin token"
+  printf '{"credentials":["%s"]}' "$TOKEN" | curl -sS -o /dev/null -w "revoke request: HTTP %{http_code}\n" \
+    -X POST -H "Accept: application/vnd.github+json" --data @- https://api.github.com/credentials/revoke || true
+  # Revocation is asynchronous; confirm the token stops working.
+  local code=""
+  for _ in $(seq 1 12); do
+    code=$(printf 'header = "Authorization: Bearer %s"\n' "$TOKEN" | curl -sS -K - -o /dev/null -w "%{http_code}" https://api.github.com/user || true)
+    [[ "$code" == "401" ]] && break
+    sleep 5
+  done
+  if [[ "$code" == "401" ]]; then
+    echo "Token confirmed revoked."
+  else
+    echo "!! Could not confirm revocation (last HTTP $code). Revoke it manually:"
+    echo "   https://github.com/settings/personal-access-tokens"
+  fi
+  exit $status
+}
+trap revoke EXIT
+
+export GH_TOKEN="$TOKEN"
+OWNER=$(gh api user -q .login)
+REPO="$OWNER/$NAME"
+echo "== Creating $REPO ($VIS)"
+gh repo create "$REPO" "$VIS" --disable-wiki
+
+echo "== Merge settings: squash only, delete branches on merge"
+gh repo edit "$REPO" --enable-squash-merge --enable-merge-commit=false \
+  --enable-rebase-merge=false --delete-branch-on-merge
+
+echo "== Labels"
+gh label create proposed -R "$REPO" -c FBCA04 -d "Raised by Claude; not yet accepted by the owner" --force
+gh label create accepted -R "$REPO" -c 0E8A16 -d "Accepted by the owner (only the owner applies this)" --force
+
+LOCAL="$WORKSPACE/projects/$NAME"
+if git -C "$LOCAL" rev-parse --verify -q HEAD >/dev/null 2>&1; then
+  echo "== Pushing local main (over SSH, your own key)"
+  git -C "$LOCAL" remote get-url origin >/dev/null 2>&1 \
+    || git -C "$LOCAL" remote add origin "git@github.com:$REPO.git"
+  git -C "$LOCAL" push -u origin main
+else
+  echo "== No local commits in $LOCAL; skipping push"
+fi
+
+echo "== Ruleset: protect default branch (PR required, 0 approvals, no force push/deletion)"
+gh api -X POST "repos/$REPO/rulesets" --input - >/dev/null <<'JSON'
+{
+  "name": "protect-main",
+  "target": "branch",
+  "enforcement": "active",
+  "conditions": { "ref_name": { "include": ["~DEFAULT_BRANCH"], "exclude": [] } },
+  "rules": [
+    { "type": "deletion" },
+    { "type": "non_fast_forward" },
+    { "type": "pull_request", "parameters": {
+        "required_approving_review_count": 0,
+        "dismiss_stale_reviews_on_push": false,
+        "require_code_owner_review": false,
+        "require_last_push_approval": false,
+        "required_review_thread_resolution": false } }
+  ]
+}
+JSON
+
+echo
+echo "Done: https://github.com/$REPO"
+echo "Manual step: add '$NAME' to your everyday Claude token's repository list:"
+echo "   https://github.com/settings/personal-access-tokens"

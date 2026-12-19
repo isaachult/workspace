@@ -1,7 +1,7 @@
 # 0001: Workspace architecture
 
 Date: 2026-12-19
-Status: proposed
+Status: accepted (refined by 0002)
 
 ## Context
 One root directory for many projects, with Claude Code as a primary collaborator.

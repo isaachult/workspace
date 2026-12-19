@@ -35,6 +35,18 @@ if projects:
 else:
     lines.append("Projects: none yet (use /new-project <name>).")
 
+wt_root = root / "worktrees"
+worktrees = sorted(w for w in wt_root.glob("*/*") if w.is_dir()) if wt_root.exists() else []
+if worktrees:
+    lines += ["", "Open worktrees (remove after merge):"]
+    for w in worktrees:
+        branch = git(w, "rev-parse", "--abbrev-ref", "HEAD") or "?"
+        lines.append(f"- {w.relative_to(root)} ({branch})")
+
+ws_branch = git(root, "rev-parse", "--abbrev-ref", "HEAD")
+if ws_branch:
+    lines += ["", f"Workspace repo branch: {ws_branch}"]
+
 journal = sorted((root / "notes" / "journal").glob("*.md"))
 if journal:
     last = journal[-1]
