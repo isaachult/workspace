@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 """SessionStart hook: print a compact workspace map so Claude can orient
 without re-exploring. Stdout is added to Claude's context."""
-import json
 import os
-import re
 import subprocess
 from pathlib import Path
 
@@ -48,38 +46,6 @@ if worktrees:
 ws_branch = git(root, "rev-parse", "--abbrev-ref", "HEAD")
 if ws_branch:
     lines += ["", f"Workspace repo branch: {ws_branch}"]
-
-def open_items(owner: str) -> list[str]:
-    """Open issues and PRs across the owner's repos (two search calls, in parallel)."""
-    from concurrent.futures import ThreadPoolExecutor
-
-    def search(kind: str) -> list[dict]:
-        try:
-            r = subprocess.run(
-                ["gh", "api", "-X", "GET", "search/issues", "-f", f"q=user:{owner} state:open is:{kind}",
-                 "-f", "per_page=30", "-q", ".items"],
-                capture_output=True, text=True, timeout=5)
-            return json.loads(r.stdout) if r.returncode == 0 and r.stdout.strip() else []
-        except Exception:
-            return []
-
-    with ThreadPoolExecutor(2) as ex:
-        issues, prs = ex.map(search, ["issue", "pr"])
-    out = []
-    for label, items in (("PR", prs), ("issue", issues)):
-        for it in items:
-            repo = it.get("repository_url", "").rsplit("/", 1)[-1]
-            labels = ",".join(l["name"] for l in it.get("labels", []))
-            out.append(f"- {label} {repo}#{it['number']} {it['title']}" + (f" [{labels}]" if labels else ""))
-    return out
-
-
-remote = git(root, "remote", "get-url", "origin")
-m = re.search(r"github\.com[:/]([^/]+)/", remote)
-if m:
-    items = open_items(m.group(1))
-    lines += ["", "Open on GitHub:" if items else "Open on GitHub: nothing (or offline)."]
-    lines += items
 
 decisions = sorted((root / "notes" / "decisions").glob("*.md"))
 if decisions:

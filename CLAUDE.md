@@ -20,8 +20,10 @@ this directory (`~/workspace`): settings and guardrail hooks only load from here
 
 All work is tracked by issues. The same flow applies to the workspace repo and to every project repo.
 
-At session start, the workspace map (SessionStart hook) lists projects, open worktrees and open
-issues/PRs across all repos. Use it to pick up where we left off instead of re-exploring.
+At session start, the workspace map (SessionStart hook) lists projects, open worktrees and the
+workspace branch. It is local only. When resuming work, or before creating an issue, check
+`gh issue list` / `gh pr list` in the relevant repo for what's already open, so you pick up
+where we left off and don't file duplicates.
 
 1. **Issue first.** Every change belongs to at least one GitHub issue. If none exists, create one.
 2. **Branch** `claude/<issue#>-<short-topic>` from an up-to-date `main`. Never commit on `main`.
