@@ -13,13 +13,17 @@ this directory (`~/workspace`): settings and guardrail hooks only load from here
 | `worktrees/<project>/<branch>/` | Git worktrees for parallel work. Gitignored. | One per issue; remove after merge. |
 | `scratch/` | Throwaway experiments. Gitignored. | Act freely. Never the source of truth. |
 | `notes/decisions/` | Decision records (`NNNN-short-title.md`) | Write one when a choice is non-obvious or hard to reverse. Read before re-arguing a past choice. |
-| `notes/journal/` | Dated session logs (`YYYY-MM-DD.md`) | Short entry after substantial sessions: what changed, what's open. Goes in the PR it describes. |
 | `.githooks/` | Git hooks shared by the workspace and every project (`pre-push` credential scan) | Enabled with `core.hooksPath`; never bypass. |
 | `.claude/` | Shared settings, hooks, skills, owner scripts | Change only through an issue and PR. Personal overrides: `.claude/settings.local.json` (gitignored). |
 
 ## Workflow: issues → branches → PRs
 
 All work is tracked by issues. The same flow applies to the workspace repo and to every project repo.
+
+At session start, the workspace map (SessionStart hook) lists projects, open worktrees and the
+workspace branch. It is local only. When resuming work, or before creating an issue, check
+`gh issue list` / `gh pr list` in the relevant repo for what's already open, so you pick up
+where we left off and don't file duplicates.
 
 1. **Issue first.** Every change belongs to at least one GitHub issue. If none exists, create one.
 2. **Branch** `claude/<issue#>-<short-topic>` from an up-to-date `main`. Never commit on `main`.
@@ -104,7 +108,7 @@ to run `setup-github-project` to create the GitHub side.
 
 - Facts about code → the project's `CLAUDE.md` or docs (in that repo).
 - Why a choice was made → `notes/decisions/`.
-- What happened in a session / open threads → `notes/journal/`.
+- What changed → PRs and commits. Open threads → issues (nothing stays only in a conversation).
 - How the owner likes to work → Claude's auto-memory.
 
 ## Environment

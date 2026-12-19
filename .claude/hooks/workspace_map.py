@@ -47,13 +47,6 @@ ws_branch = git(root, "rev-parse", "--abbrev-ref", "HEAD")
 if ws_branch:
     lines += ["", f"Workspace repo branch: {ws_branch}"]
 
-journal = sorted((root / "notes" / "journal").glob("*.md"))
-if journal:
-    last = journal[-1]
-    body = last.read_text(errors="replace").strip().splitlines()
-    lines += ["", f"Latest journal ({last.stem}), tail:"]
-    lines += [f"  {l}" for l in body[-8:]]
-
 decisions = sorted((root / "notes" / "decisions").glob("*.md"))
 if decisions:
     lines += ["", f"Decision records: {len(decisions)} (latest: {decisions[-1].name})"]
