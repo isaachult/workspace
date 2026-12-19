@@ -14,3 +14,5 @@ __pycache__/
 !.env.example
 !.env.sample
 !.env.template
+# Local project list (format: projects.toml.example)
+projects.toml
