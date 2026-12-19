@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+"""SessionStart hook: print a compact workspace map so Claude can orient
+without re-exploring. Stdout is added to Claude's context."""
+import os
+import subprocess
+from pathlib import Path
+
+root = Path(os.environ.get("CLAUDE_PROJECT_DIR", Path(__file__).resolve().parents[2]))
+
+
+def git(repo: Path, *args: str) -> str:
+    try:
+        r = subprocess.run(["git", "-C", str(repo), *args],
+                           capture_output=True, text=True, timeout=3)
+        return r.stdout.strip() if r.returncode == 0 else ""
+    except Exception:
+        return ""
+
+
+lines = ["## Workspace map", ""]
+
+projects = sorted(p for p in (root / "projects").glob("*") if p.is_dir())
+if projects:
+    lines.append("Projects:")
+    for p in projects:
+        if (p / ".git").exists():
+            branch = git(p, "rev-parse", "--abbrev-ref", "HEAD") or "?"
+            dirty = len(git(p, "status", "--porcelain").splitlines())
+            state = f"{dirty} uncommitted" if dirty else "clean"
+            info = f"git:{branch}, {state}"
+        else:
+            info = "no git"
+        has_md = "" if (p / "CLAUDE.md").exists() else ", no CLAUDE.md"
+        lines.append(f"- {p.name} ({info}{has_md})")
+else:
+    lines.append("Projects: none yet (use /new-project <name>).")
+
+journal = sorted((root / "notes" / "journal").glob("*.md"))
+if journal:
+    last = journal[-1]
+    body = last.read_text(errors="replace").strip().splitlines()
+    lines += ["", f"Latest journal ({last.stem}), tail:"]
+    lines += [f"  {l}" for l in body[-8:]]
+
+decisions = sorted((root / "notes" / "decisions").glob("*.md"))
+if decisions:
+    lines += ["", f"Decision records: {len(decisions)} (latest: {decisions[-1].name})"]
+
+print("\n".join(lines))

@@ -1,0 +1,6 @@
+# Each project is its own repo
+projects/*/
+# Throwaway work
+scratch/
+# Personal Claude overrides
+.claude/settings.local.json
